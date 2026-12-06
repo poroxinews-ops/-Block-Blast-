@@ -1,0 +1,1358 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>پازل بلوکی | Block Blast</title>
+    <!-- فونت وزیرمتن برای نمایش زیبای متون فارسی -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800;900&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden; /* جلوگیری کامل از اسکرول در موبایل */
+            overscroll-behavior: none; /* جلوگیری کامل از Pull-to-Refresh */
+            touch-action: none; /* جلوگیری از زوم دو انگشتی و اسکرول هنگام کشیدن انگشت */
+            font-family: 'Vazirmatn', sans-serif;
+            background: radial-gradient(circle at 50% 0%, #1e1b4b 0%, #0f172a 55%, #060913 100%);
+            color: #f8fafc;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* کانتینر اصلی تمام صفحه با پشتیبانی از ناچ و نوار ناوبری گوشی */
+        #appContainer {
+            width: 100%;
+            height: 100dvh;
+            max-width: 480px;
+            margin: 0 auto;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding-top: max(12px, env(safe-area-inset-top));
+            padding-bottom: max(16px, env(safe-area-inset-bottom));
+            padding-left: max(12px, env(safe-area-inset-left));
+            padding-right: max(12px, env(safe-area-inset-right));
+            position: relative;
+        }
+
+        /* روی نمایشگرهای عریض (دسکتاپ/تبلت/لپ‌تاپ): بازی داخل قاب موبایل با نسبت ۹:۱۹.۵ نمایش داده می‌شود */
+        @media (min-aspect-ratio: 3/4) {
+            #appContainer {
+                height: min(calc(100dvh - 24px), 960px);
+                width: auto;
+                max-width: none;
+                aspect-ratio: 9 / 19.5;
+                margin: 0;
+                border-radius: 38px;
+                border: 2px solid rgba(148, 163, 184, 0.22);
+                box-shadow: 0 0 0 8px rgba(2, 6, 23, 0.85), 0 30px 80px rgba(0, 0, 0, 0.7);
+                background: radial-gradient(circle at 50% 0%, #1e1b4b 0%, #0f172a 55%, #060913 100%);
+                overflow: hidden;
+            }
+        }
+
+        /* کارت‌های شیشه‌ای بالا */
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.65);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(148, 163, 184, 0.16);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+        }
+
+        /* قاب جدول بازی */
+        #boardWrapper {
+            position: relative;
+            background: rgba(15, 23, 42, 0.9);
+            border-radius: 20px;
+            padding: 8px;
+            border: 2px solid rgba(56, 189, 248, 0.25);
+            box-shadow: 0 12px 35px rgba(0, 0, 0, 0.6), inset 0 0 20px rgba(15, 23, 42, 0.9);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: auto;
+        }
+
+        #gameCanvas {
+            display: block;
+            border-radius: 12px;
+        }
+
+        /* سینی ۳ قطعه در پایین صفحه با ناحیه لمسی بزرگ و ارگونومیک برای انگشت شست */
+        #trayContainer {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            height: clamp(112px, 16.5dvh, 136px);
+            width: 100%;
+            align-items: center;
+            justify-items: center;
+        }
+
+        .tray-slot {
+            width: 100%;
+            height: 100%;
+            background: rgba(30, 41, 59, 0.48);
+            border: 1.5px solid rgba(148, 163, 184, 0.16);
+            border-radius: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            cursor: grab;
+            touch-action: none;
+            transition: background-color 0.2s ease, transform 0.15s ease, border-color 0.2s ease;
+        }
+
+        .tray-slot:active {
+            cursor: grabbing;
+            background: rgba(56, 189, 248, 0.12);
+            border-color: rgba(56, 189, 248, 0.35);
+        }
+
+        .tray-slot.disabled-piece {
+            opacity: 0.45;
+            filter: grayscale(0.4);
+        }
+
+        /* انیمیشن متن کمبو و امتیاز شناور */
+        @keyframes floatUpFade {
+            0% {
+                opacity: 0;
+                transform: translate(-50%, 10px) scale(0.7);
+            }
+            25% {
+                opacity: 1;
+                transform: translate(-50%, -10px) scale(1.15);
+            }
+            80% {
+                opacity: 1;
+                transform: translate(-50%, -35px) scale(1);
+            }
+            100% {
+                opacity: 0;
+                transform: translate(-50%, -55px) scale(0.95);
+            }
+        }
+
+        .floating-toast {
+            position: absolute;
+            left: 50%;
+            top: 42%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 30;
+            animation: floatUpFade 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+            text-shadow: 0 4px 16px rgba(0, 0, 0, 0.8);
+            white-space: nowrap;
+        }
+
+        /* انیمیشن لرزش ملایم هنگام باخت */
+        @keyframes shakeBoard {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-8px); }
+            40% { transform: translateX(8px); }
+            60% { transform: translateX(-5px); }
+            80% { transform: translateX(5px); }
+        }
+
+        .shake-board {
+            animation: shakeBoard 0.45s ease-in-out;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="appContainer">
+        <!-- نوار بالای صفحه: امتیاز، رکورد و دکمه‌ها -->
+        <header class="w-full flex items-center justify-between gap-2 pt-0.5">
+            <!-- امتیاز فعلی -->
+            <div class="glass-panel rounded-2xl px-3 py-2 flex items-center gap-2 flex-1 min-w-0">
+                <div class="w-8 h-8 shrink-0 rounded-xl bg-cyan-500/20 border border-cyan-400/30 flex items-center justify-center text-base">
+                    💎
+                </div>
+                <div class="truncate">
+                    <span class="text-[10px] text-slate-400 block leading-tight">امتیاز</span>
+                    <span id="scoreDisplay" class="text-base sm:text-xl font-black text-white leading-tight">0</span>
+                </div>
+            </div>
+
+            <!-- بهترین رکورد -->
+            <div class="glass-panel rounded-2xl px-3 py-2 flex items-center gap-2 flex-1 min-w-0">
+                <div class="w-8 h-8 shrink-0 rounded-xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center text-base">
+                    🏆
+                </div>
+                <div class="truncate">
+                    <span class="text-[10px] text-amber-300/80 block leading-tight">رکورد</span>
+                    <span id="highScoreDisplay" class="text-base sm:text-xl font-black text-amber-300 leading-tight">0</span>
+                </div>
+            </div>
+
+            <!-- دکمه‌های صدا، ویبره و شروع مجدد -->
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button id="muteBtn" onclick="toggleMute()" title="قطع و وصل صدا" aria-label="تغییر وضعیت صدا"
+                    class="glass-panel w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center text-base sm:text-lg active:scale-90 transition cursor-pointer">
+                    <span id="muteIcon">🔊</span>
+                </button>
+                <button id="vibrateBtn" onclick="toggleVibrate()" title="قطع و وصل لرزش" aria-label="تغییر وضعیت لرزش"
+                    class="glass-panel w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center text-base sm:text-lg active:scale-90 transition cursor-pointer">
+                    <span id="vibrateIcon">📳</span>
+                </button>
+                <button onclick="resetGame()" title="شروع مجدد" aria-label="شروع مجدد بازی"
+                    class="glass-panel w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center text-base sm:text-lg text-rose-300 active:scale-90 transition cursor-pointer">
+                    🔄
+                </button>
+            </div>
+        </header>
+
+        <!-- نشانگر کمبو (Combo) در صورت فعال بودن -->
+        <div class="h-6 flex items-center justify-center my-0.5">
+            <div id="comboBadge" class="hidden px-3 py-0.5 rounded-full bg-gradient-to-r from-amber-500/20 to-rose-500/20 border border-amber-400/40 text-amber-300 text-xs font-extrabold tracking-wide">
+                🔥 کمبو ×<span id="comboCount">1</span>
+            </div>
+        </div>
+
+        <!-- جدول بازی ۸×۸ در مرکز صفحه -->
+        <main id="boardWrapper">
+            <canvas id="gameCanvas"></canvas>
+            <!-- محل نمایش متن‌های شناور امتیاز و کمبو -->
+            <div id="toastLayer" class="absolute inset-0 pointer-events-none overflow-hidden rounded-2xl"></div>
+        </main>
+
+        <!-- راهنمای کوتاه بالای قطعات -->
+        <div class="text-center text-[11px] text-slate-400 my-1">
+            قطعات را بکشید و در جدول رها کنید تا ردیف یا ستون کامل شود
+        </div>
+
+        <!-- سینی ۳ قطعه پایین صفحه -->
+        <section id="trayContainer" aria-label="قطعات قابل انتخاب">
+            <div class="tray-slot" id="slot-0" data-slot="0">
+                <canvas id="pieceCanvas-0"></canvas>
+            </div>
+            <div class="tray-slot" id="slot-1" data-slot="1">
+                <canvas id="pieceCanvas-1"></canvas>
+            </div>
+            <div class="tray-slot" id="slot-2" data-slot="2">
+                <canvas id="pieceCanvas-2"></canvas>
+            </div>
+        </section>
+
+        <!-- بوم تمام صفحه برای نمایش قطعه در حال کشیدن و ذرات انفجار (Particles) -->
+        <canvas id="dragAndFxCanvas" class="fixed inset-0 pointer-events-none z-20"></canvas>
+
+        <!-- پنجره پایان بازی (Game Over Modal) -->
+        <div id="gameOverModal" class="hidden absolute inset-0 z-40 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-5">
+            <div class="w-full max-w-sm bg-slate-900 border-2 border-rose-500/40 rounded-3xl p-6 text-center shadow-2xl transform transition-all">
+                <div class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-rose-500/20 border border-rose-400/40 flex items-center justify-center text-4xl shadow-lg shadow-rose-500/20">
+                    😵
+                </div>
+                <h2 class="text-2xl font-black text-rose-400 mb-2">باختی!</h2>
+                <p class="text-sm text-slate-300 leading-relaxed mb-5">
+                    دیگر جایی برای قطعات باقی نمانده است.
+                </p>
+
+                <!-- نمایش امتیاز نهایی و رکورد -->
+                <div class="grid grid-cols-2 gap-3 mb-6">
+                    <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-3">
+                        <span class="text-xs text-slate-400 block mb-1">امتیاز نهایی</span>
+                        <span id="finalScore" class="text-2xl font-black text-white">0</span>
+                    </div>
+                    <div class="bg-slate-800/80 border border-amber-500/30 rounded-2xl p-3">
+                        <span class="text-xs text-amber-300/80 block mb-1">بهترین رکورد</span>
+                        <span id="finalHighScore" class="text-2xl font-black text-amber-300">0</span>
+                    </div>
+                </div>
+
+                <div id="newRecordBanner" class="hidden mb-4 py-1.5 px-3 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-bold">
+                    🎉 تبریک! رکورد جدید ثبت شد!
+                </div>
+
+                <button onclick="resetGame()"
+                    class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 active:scale-95 text-white font-black text-base shadow-xl shadow-cyan-500/25 transition cursor-pointer">
+                    🔄 بازی مجدد
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ========================================================
+         * تنظیمات پایه و پالت رنگی نئونی/پاستلی
+         * ========================================================
+         */
+        const GRID_SIZE = 8; // جدول ۸×۸ استاندارد Block Blast
+        const STORAGE_KEY = 'block_blast_persian_highscore';
+
+        // رنگ‌های شاد و مدرن برای بلوک‌ها
+        const BLOCK_COLORS = [
+            { main: '#38bdf8', light: '#7dd3fc', dark: '#0284c7' }, // آبی آسمانی
+            { main: '#f43f5e', light: '#fda4af', dark: '#be123c' }, // قرمز/صورتی
+            { main: '#10b981', light: '#6ee7b7', dark: '#047857' }, // سبز زمردی
+            { main: '#f59e0b', light: '#fcd34d', dark: '#b45309' }, // نارنجی طلایی
+            { main: '#a855f7', light: '#d8b4fe', dark: '#7e22ce' }, // بنفش
+            { main: '#ec4899', light: '#f9a8d4', dark: '#be185d' }, // سرخابی
+            { main: '#14b8a6', light: '#5eead4', dark: '#0f766e' }  // فیروزه‌ای
+        ];
+
+        // انواع اشکال قطعات (ماتریس‌های 0 و 1)
+        const SHAPES = [
+            // تک‌خانه‌ای
+            [[1]],
+            // دوتایی افقی و عمودی
+            [[1, 1]],
+            [[1], [1]],
+            // سه‌تایی خطی
+            [[1, 1, 1]],
+            [[1], [1], [1]],
+            // چهارتایی خطی
+            [[1, 1, 1, 1]],
+            [[1], [1], [1], [1]],
+            // پنج‌تایی خطی (کلاسیک)
+            [[1, 1, 1, 1, 1]],
+            [[1], [1], [1], [1], [1]],
+            // مربع ۲×۲
+            [
+                [1, 1],
+                [1, 1]
+            ],
+            // مربع ۳×۳
+            [
+                [1, 1, 1],
+                [1, 1, 1],
+                [1, 1, 1]
+            ],
+            // L کوچک (۳ خانه‌ای)
+            [
+                [1, 0],
+                [1, 1]
+            ],
+            [
+                [0, 1],
+                [1, 1]
+            ],
+            [
+                [1, 1],
+                [1, 0]
+            ],
+            [
+                [1, 1],
+                [0, 1]
+            ],
+            // L استاندارد (۴ خانه‌ای)
+            [
+                [1, 0],
+                [1, 0],
+                [1, 1]
+            ],
+            [
+                [0, 1],
+                [0, 1],
+                [1, 1]
+            ],
+            [
+                [1, 1, 1],
+                [1, 0, 0]
+            ],
+            [
+                [1, 1, 1],
+                [0, 0, 1]
+            ],
+            // L بزرگ ۳×۳
+            [
+                [1, 0, 0],
+                [1, 0, 0],
+                [1, 1, 1]
+            ],
+            [
+                [0, 0, 1],
+                [0, 0, 1],
+                [1, 1, 1]
+            ],
+            [
+                [1, 1, 1],
+                [1, 0, 0],
+                [1, 0, 0]
+            ],
+            [
+                [1, 1, 1],
+                [0, 0, 1],
+                [0, 0, 1]
+            ],
+            // شکل T
+            [
+                [1, 1, 1],
+                [0, 1, 0]
+            ],
+            [
+                [0, 1, 0],
+                [1, 1, 1]
+            ],
+            // شکل Z و S
+            [
+                [1, 1, 0],
+                [0, 1, 1]
+            ],
+            [
+                [0, 1, 1],
+                [1, 1, 0]
+            ]
+        ];
+
+        // عناصر Canvas
+        const gameCanvas = document.getElementById('gameCanvas');
+        const gameCtx = gameCanvas.getContext('2d');
+        const fxCanvas = document.getElementById('dragAndFxCanvas');
+        const fxCtx = fxCanvas.getContext('2d');
+        const pieceCanvases = [
+            document.getElementById('pieceCanvas-0'),
+            document.getElementById('pieceCanvas-1'),
+            document.getElementById('pieceCanvas-2')
+        ];
+
+        // وضعیت کلی بازی
+        const state = {
+            grid: [],               // آرایه ۸×۸ (null یا آبجکت رنگ)
+            trayPieces: [null, null, null], // ۳ قطعه پایین صفحه
+            score: 0,
+            highScore: 0,
+            combo: 0,
+            isMuted: false,
+            isVibrateEnabled: true, // وضعیت لرزش لمسی (Haptic)
+            isGameOver: false,
+            cellSize: 40,           // اندازه هر خانه جدول به پیکسل
+            trayCellSize: 18,       // اندازه هر خانه در سینی پایین
+            // وضعیت کشیدن و رها کردن (Drag & Drop)
+            dragging: {
+                active: false,
+                slotIndex: -1,
+                piece: null,
+                pointerX: 0,
+                pointerY: 0,
+                offsetY: 0,         // فاصله عمودی بالای انگشت در موبایل
+                hoverRow: -1,
+                hoverCol: -1,
+                canPlace: false
+            },
+            snapBackAnim: null,     // انیمیشن بازگشت نرم قطعه به سینی در صورت رهاسازی نامعتبر
+            particles: [],          // ذرات انفجار هنگام شکستن خطوط
+            flashCells: []          // خانه‌هایی که لحظه‌ای می‌درخشند
+        };
+
+        /**
+         * ========================================================
+         * موتور لرزش لمسی (Haptic Feedback) برای گوشی‌های موبایل
+         * ========================================================
+         */
+        const Haptics = {
+            trigger(pattern) {
+                if (!state.isVibrateEnabled) return;
+                if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                    try {
+                        navigator.vibrate(pattern);
+                    } catch (e) {}
+                }
+            },
+            pickup() {
+                this.trigger(14);
+            },
+            snap() {
+                this.trigger(8);
+            },
+            place() {
+                this.trigger(22);
+            },
+            invalid() {
+                this.trigger([18, 30, 18]);
+            },
+            clear(linesCount) {
+                if (linesCount >= 2) {
+                    this.trigger([30, 40, 50]);
+                } else {
+                    this.trigger([25, 30, 35]);
+                }
+            },
+            gameOver() {
+                this.trigger([60, 50, 60, 50, 100]);
+            }
+        };
+
+        /**
+         * ========================================================
+         * موتور افکت‌های صوتی بدون نیاز به فایل خارجی (Web Audio API)
+         * ========================================================
+         */
+        const SoundFX = {
+            ctx: null,
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            },
+            tone(freq, type, duration, delay = 0, vol = 0.14, slideTo = null) {
+                if (state.isMuted) return;
+                try {
+                    this.init();
+                    const now = this.ctx.currentTime + delay;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, now);
+                    if (slideTo) {
+                        osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+                    }
+                    gain.gain.setValueAtTime(vol, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + duration);
+                } catch (e) {}
+            },
+            pickup() {
+                this.tone(360, 'sine', 0.08, 0, 0.12, 520);
+            },
+            place() {
+                this.tone(240, 'triangle', 0.09, 0, 0.16, 160);
+            },
+            invalid() {
+                this.tone(150, 'sawtooth', 0.08, 0, 0.08);
+            },
+            clear(linesCount, combo) {
+                const base = 440 + Math.min(combo, 6) * 45;
+                const notes = [base, base * 1.25, base * 1.5, base * 2];
+                const count = Math.min(linesCount + 1, notes.length);
+                for (let i = 0; i < count; i++) {
+                    this.tone(notes[i], 'sine', 0.22, i * 0.065, 0.18);
+                }
+            },
+            gameOver() {
+                [380, 330, 280, 210].forEach((f, idx) => {
+                    this.tone(f, 'sawtooth', 0.26, idx * 0.14, 0.14);
+                });
+            }
+        };
+
+        /**
+         * ========================================================
+         * تنظیم واکنش‌گرایی و ابعاد جدول بر اساس صفحه موبایل/دسکتاپ
+         * ========================================================
+         */
+        function resizeLayout() {
+            const app = document.getElementById('appContainer');
+            const appRect = app.getBoundingClientRect();
+            const headerHeight = app.querySelector('header').offsetHeight || 48;
+            const trayHeight = document.getElementById('trayContainer').offsetHeight || 120;
+
+            // فضای دقیق در دسترس برای جدول با کسر هدر، سینی پایین و حاشیه‌های ایمن
+            const availableHeight = appRect.height - headerHeight - trayHeight - 74;
+            const availableWidth = appRect.width - 28;
+            const maxBoardPx = Math.min(availableHeight, availableWidth, 420);
+
+            state.cellSize = Math.max(28, Math.floor(maxBoardPx / GRID_SIZE));
+            const boardPx = state.cellSize * GRID_SIZE;
+
+            // پشتیبانی از نمایشگرهای Retina برای وضوح بالا
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            gameCanvas.style.width = boardPx + 'px';
+            gameCanvas.style.height = boardPx + 'px';
+            gameCanvas.width = boardPx * dpr;
+            gameCanvas.height = boardPx * dpr;
+            gameCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            // تنظیم Canvas افکت‌ها و کشیدن قطعه
+            fxCanvas.style.width = window.innerWidth + 'px';
+            fxCanvas.style.height = window.innerHeight + 'px';
+            fxCanvas.width = window.innerWidth * dpr;
+            fxCanvas.height = window.innerHeight * dpr;
+            fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            // تنظیم اندازه Canvas های سینی پایین
+            const slotEl = document.getElementById('slot-0');
+            const slotRect = slotEl.getBoundingClientRect();
+            const slotSize = Math.min(slotRect.width - 8, slotRect.height - 8, 112);
+            state.trayCellSize = Math.max(14, Math.floor(slotSize / 5.1));
+
+            pieceCanvases.forEach((cvs) => {
+                cvs.style.width = slotSize + 'px';
+                cvs.style.height = slotSize + 'px';
+                cvs.width = slotSize * dpr;
+                cvs.height = slotSize * dpr;
+                const c = cvs.getContext('2d');
+                c.setTransform(dpr, 0, 0, dpr, 0, 0);
+            });
+
+            renderTray();
+            renderBoard();
+        }
+
+        /**
+         * ========================================================
+         * منطق تولید قطعات و بررسی قوانین بازی
+         * ========================================================
+         */
+        function createEmptyGrid() {
+            return Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(null));
+        }
+
+        function generateRandomPiece() {
+            const shape = SHAPES[Math.floor(Math.random() * SHAPES.length)];
+            const color = BLOCK_COLORS[Math.floor(Math.random() * BLOCK_COLORS.length)];
+            return {
+                matrix: shape.map(row => [...row]),
+                rows: shape.length,
+                cols: shape[0].length,
+                color
+            };
+        }
+
+        // پر کردن سینی با ۳ قطعه جدید
+        function refillTray() {
+            for (let i = 0; i < 3; i++) {
+                state.trayPieces[i] = generateRandomPiece();
+            }
+            renderTray();
+        }
+
+        // بررسی اینکه آیا یک قطعه در مختصات (startRow, startCol) جدول جا می‌شود یا خیر
+        function canPlacePieceAt(piece, startRow, startCol) {
+            if (!piece) return false;
+            for (let r = 0; r < piece.rows; r++) {
+                for (let c = 0; c < piece.cols; c++) {
+                    if (piece.matrix[r][c] === 1) {
+                        const targetR = startRow + r;
+                        const targetC = startCol + c;
+                        if (
+                            targetR < 0 || targetR >= GRID_SIZE ||
+                            targetC < 0 || targetC >= GRID_SIZE ||
+                            state.grid[targetR][targetC] !== null
+                        ) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+
+        // بررسی اینکه آیا یک قطعه حداقل در یک نقطه از کل جدول جا می‌شود یا خیر
+        function canPieceFitAnywhere(piece) {
+            if (!piece) return false;
+            for (let r = 0; r <= GRID_SIZE - piece.rows; r++) {
+                for (let c = 0; c <= GRID_SIZE - piece.cols; c++) {
+                    if (canPlacePieceAt(piece, r, c)) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        // بررسی وضعیت باخت (Game Over) و غیرفعال کردن ظاهری قطعات غیرقابل جاگذاری
+        function evaluateBoardState() {
+            let anyPlayable = false;
+            let remainingCount = 0;
+
+            for (let i = 0; i < 3; i++) {
+                const piece = state.trayPieces[i];
+                const slotEl = document.getElementById(`slot-${i}`);
+                if (piece) {
+                    remainingCount++;
+                    const fits = canPieceFitAnywhere(piece);
+                    if (fits) {
+                        anyPlayable = true;
+                        slotEl.classList.remove('disabled-piece');
+                    } else {
+                        slotEl.classList.add('disabled-piece');
+                    }
+                } else {
+                    slotEl.classList.remove('disabled-piece');
+                }
+            }
+
+            if (remainingCount > 0 && !anyPlayable) {
+                triggerGameOver();
+            }
+        }
+
+        // قرار دادن قطعه در جدول و محاسبه امتیاز و شکستن ردیف/ستون‌ها
+        function placePieceOnBoard(piece, startRow, startCol) {
+            let blocksPlaced = 0;
+            for (let r = 0; r < piece.rows; r++) {
+                for (let c = 0; c < piece.cols; c++) {
+                    if (piece.matrix[r][c] === 1) {
+                        state.grid[startRow + r][startCol + c] = piece.color;
+                        blocksPlaced++;
+                    }
+                }
+            }
+
+            // امتیاز پایه به ازای تعداد خانه‌های قطعه
+            addScore(blocksPlaced * 10);
+            SoundFX.place();
+            Haptics.place();
+
+            // بررسی ردیف‌ها و ستون‌های کامل‌شده
+            checkAndClearLines();
+        }
+
+        // یافتن و پاکسازی همزمان ردیف‌ها و ستون‌های کامل
+        function checkAndClearLines() {
+            const fullRows = [];
+            const fullCols = [];
+
+            for (let r = 0; r < GRID_SIZE; r++) {
+                if (state.grid[r].every(cell => cell !== null)) {
+                    fullRows.push(r);
+                }
+            }
+
+            for (let c = 0; c < GRID_SIZE; c++) {
+                let colFull = true;
+                for (let r = 0; r < GRID_SIZE; r++) {
+                    if (state.grid[r][c] === null) {
+                        colFull = false;
+                        break;
+                    }
+                }
+                if (colFull) {
+                    fullCols.push(c);
+                }
+            }
+
+            const totalLines = fullRows.length + fullCols.length;
+
+            if (totalLines > 0) {
+                state.combo++;
+                const boardRect = gameCanvas.getBoundingClientRect();
+
+                // جمع‌آوری تمام خانه‌هایی که باید بشکنند برای ایجاد ذرات رنگی (Particles)
+                const clearedSet = new Set();
+                fullRows.forEach(r => {
+                    for (let c = 0; c < GRID_SIZE; c++) clearedSet.add(`${r},${c}`);
+                });
+                fullCols.forEach(c => {
+                    for (let r = 0; r < GRID_SIZE; r++) clearedSet.add(`${r},${c}`);
+                });
+
+                clearedSet.forEach(coord => {
+                    const [r, c] = coord.split(',').map(Number);
+                    const cellColor = state.grid[r][c];
+                    if (cellColor) {
+                        spawnParticles(
+                            boardRect.left + (c + 0.5) * state.cellSize,
+                            boardRect.top + (r + 0.5) * state.cellSize,
+                            cellColor
+                        );
+                    }
+                    state.grid[r][c] = null;
+                });
+
+                // محاسبه امتیاز ویژه خطوط و کمبو
+                const lineBonus = totalLines * 100 * totalLines;
+                const comboBonus = state.combo > 1 ? (state.combo - 1) * 50 : 0;
+                const totalEarned = lineBonus + comboBonus;
+                addScore(totalEarned);
+
+                SoundFX.clear(totalLines, state.combo);
+                Haptics.clear(totalLines);
+                updateComboUI();
+
+                // نمایش پیام انگیزشی شناور
+                let label = `+${totalEarned}`;
+                if (totalLines >= 2 && state.combo > 1) {
+                    label = `عالی! ${totalLines} خط + کمبو ×${state.combo} (+${totalEarned})`;
+                } else if (totalLines >= 2) {
+                    label = `فوق‌العاده! ${totalLines} خط همزمان (+${totalEarned})`;
+                } else if (state.combo > 1) {
+                    label = `کمبو ×${state.combo}! (+${totalEarned})`;
+                }
+                showFloatingToast(label);
+            } else {
+                // اگر در این حرکت خطی شکسته نشد، کمبو ریست می‌شود
+                state.combo = 0;
+                updateComboUI();
+            }
+        }
+
+        function addScore(points) {
+            state.score += points;
+            document.getElementById('scoreDisplay').textContent = state.score.toLocaleString('fa-IR');
+            if (state.score > state.highScore) {
+                state.highScore = state.score;
+                document.getElementById('highScoreDisplay').textContent = state.highScore.toLocaleString('fa-IR');
+                try {
+                    localStorage.setItem(STORAGE_KEY, state.highScore);
+                } catch (e) {}
+            }
+        }
+
+        function updateComboUI() {
+            const badge = document.getElementById('comboBadge');
+            if (state.combo > 1) {
+                document.getElementById('comboCount').textContent = state.combo.toLocaleString('fa-IR');
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+        }
+
+        function showFloatingToast(text) {
+            const layer = document.getElementById('toastLayer');
+            const el = document.createElement('div');
+            el.className = 'floating-toast text-base sm:text-lg font-black text-amber-300 bg-slate-900/85 border border-amber-400/40 px-4 py-1.5 rounded-2xl shadow-xl';
+            el.textContent = text;
+            layer.appendChild(el);
+            setTimeout(() => el.remove(), 1150);
+        }
+
+        function triggerGameOver() {
+            state.isGameOver = true;
+            SoundFX.gameOver();
+            Haptics.gameOver();
+
+            const wrapper = document.getElementById('boardWrapper');
+            wrapper.classList.add('shake-board');
+            setTimeout(() => wrapper.classList.remove('shake-board'), 500);
+
+            setTimeout(() => {
+                document.getElementById('finalScore').textContent = state.score.toLocaleString('fa-IR');
+                document.getElementById('finalHighScore').textContent = state.highScore.toLocaleString('fa-IR');
+
+                const newRec = document.getElementById('newRecordBanner');
+                if (state.score > 0 && state.score >= state.highScore) {
+                    newRec.classList.remove('hidden');
+                } else {
+                    newRec.classList.add('hidden');
+                }
+
+                document.getElementById('gameOverModal').classList.remove('hidden');
+            }, 550);
+        }
+
+        function resetGame() {
+            SoundFX.init();
+            state.grid = createEmptyGrid();
+            state.score = 0;
+            state.combo = 0;
+            state.isGameOver = false;
+            state.particles = [];
+            state.dragging.active = false;
+
+            document.getElementById('scoreDisplay').textContent = '0';
+            document.getElementById('gameOverModal').classList.add('hidden');
+            updateComboUI();
+
+            refillTray();
+            evaluateBoardState();
+            renderBoard();
+        }
+
+        function toggleMute() {
+            state.isMuted = !state.isMuted;
+            document.getElementById('muteIcon').textContent = state.isMuted ? '🔇' : '🔊';
+            if (!state.isMuted) SoundFX.pickup();
+        }
+
+        function toggleVibrate() {
+            state.isVibrateEnabled = !state.isVibrateEnabled;
+            document.getElementById('vibrateIcon').textContent = state.isVibrateEnabled ? '📳' : '📴';
+            if (state.isVibrateEnabled) Haptics.pickup();
+        }
+
+        /**
+         * ========================================================
+         * سیستم ذرات انفجاری (Particles)
+         * ========================================================
+         */
+        function spawnParticles(x, y, colorObj) {
+            const count = 8;
+            for (let i = 0; i < count; i++) {
+                const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+                const speed = 2 + Math.random() * 4.5;
+                state.particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 1.5,
+                    size: 4 + Math.random() * 5,
+                    color: Math.random() > 0.4 ? colorObj.main : colorObj.light,
+                    alpha: 1,
+                    decay: 0.025 + Math.random() * 0.02
+                });
+            }
+        }
+
+        /**
+         * ========================================================
+         * توابع رسم گرافیکی بلوک‌ها، جدول، سایه پیش‌نمایش و سینی
+         * ========================================================
+         */
+        function drawStylizedBlock(ctx, px, py, size, colorObj, alpha = 1) {
+            const gap = 2;
+            const x = px + gap / 2;
+            const y = py + gap / 2;
+            const w = size - gap;
+            const h = size - gap;
+            const radius = Math.max(4, size * 0.18);
+
+            ctx.save();
+            ctx.globalAlpha = alpha;
+
+            // بدنه اصلی با گرادیان مدرن
+            const grad = ctx.createLinearGradient(x, y, x + w, y + h);
+            grad.addColorStop(0, colorObj.light);
+            grad.addColorStop(0.35, colorObj.main);
+            grad.addColorStop(1, colorObj.dark);
+
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.roundRect(x, y, w, h, radius);
+            ctx.fill();
+
+            // هایلایت براق داخلی در قسمت بالا
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+            ctx.beginPath();
+            ctx.roundRect(x + 2, y + 2, w - 4, h * 0.35, radius * 0.6);
+            ctx.fill();
+
+            // حاشیه ظریف
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        // رسم جدول اصلی ۸×۸ همراه با پیش‌نمایش سایه‌دار (Ghost Preview)
+        function renderBoard() {
+            const size = state.cellSize;
+            const totalPx = size * GRID_SIZE;
+            gameCtx.clearRect(0, 0, totalPx, totalPx);
+
+            // تشخیص ردیف‌ها و ستون‌هایی که با قرار گرفتن قطعه فعلی کامل می‌شوند (پیش‌نمایش شکستن)
+            let previewFullRows = new Set();
+            let previewFullCols = new Set();
+
+            if (state.dragging.active && state.dragging.canPlace) {
+                const { piece, hoverRow, hoverCol } = state.dragging;
+                // شبیه‌سازی موقت جدول
+                const tempGrid = state.grid.map(row => [...row]);
+                for (let r = 0; r < piece.rows; r++) {
+                    for (let c = 0; c < piece.cols; c++) {
+                        if (piece.matrix[r][c] === 1) {
+                            tempGrid[hoverRow + r][hoverCol + c] = piece.color;
+                        }
+                    }
+                }
+                for (let r = 0; r < GRID_SIZE; r++) {
+                    if (tempGrid[r].every(cell => cell !== null)) previewFullRows.add(r);
+                }
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    if (tempGrid.every(row => row[c] !== null)) previewFullCols.add(c);
+                }
+            }
+
+            // رسم خانه‌های پس‌زمینه جدول و بلوک‌های قرار گرفته
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    const px = c * size;
+                    const py = r * size;
+
+                    // خانه خالی تیره
+                    gameCtx.fillStyle = (r + c) % 2 === 0 ? 'rgba(30, 41, 59, 0.55)' : 'rgba(15, 23, 42, 0.75)';
+                    gameCtx.beginPath();
+                    gameCtx.roundRect(px + 1.5, py + 1.5, size - 3, size - 3, 6);
+                    gameCtx.fill();
+
+                    // اگر خانه پر است
+                    const cellColor = state.grid[r][c];
+                    if (cellColor) {
+                        // اگر این خانه در اثر حرکت فعلی قرار است بشکند، با رنگ طلایی/درخشان هایلایت شود
+                        const willClear = previewFullRows.has(r) || previewFullCols.has(c);
+                        drawStylizedBlock(
+                            gameCtx,
+                            px,
+                            py,
+                            size,
+                            willClear && state.dragging.piece ? state.dragging.piece.color : cellColor,
+                            1
+                        );
+                        if (willClear) {
+                            gameCtx.save();
+                            gameCtx.strokeStyle = '#ffffff';
+                            gameCtx.lineWidth = 2;
+                            gameCtx.beginPath();
+                            gameCtx.roundRect(px + 2, py + 2, size - 4, size - 4, 6);
+                            gameCtx.stroke();
+                            gameCtx.restore();
+                        }
+                    }
+                }
+            }
+
+            // رسم پیش‌نمایش سایه‌دار (Ghost Preview) روی خانه‌های هدف
+            if (state.dragging.active && state.dragging.canPlace) {
+                const { piece, hoverRow, hoverCol } = state.dragging;
+                for (let r = 0; r < piece.rows; r++) {
+                    for (let c = 0; c < piece.cols; c++) {
+                        if (piece.matrix[r][c] === 1) {
+                            const targetR = hoverRow + r;
+                            const targetC = hoverCol + c;
+                            drawStylizedBlock(
+                                gameCtx,
+                                targetC * size,
+                                targetR * size,
+                                size,
+                                piece.color,
+                                0.35 // شفافیت سایه راهنما
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        // رسم ۳ قطعه در سینی پایین
+        function renderTray() {
+            for (let i = 0; i < 3; i++) {
+                const cvs = pieceCanvases[i];
+                const ctx = cvs.getContext('2d');
+                const size = parseFloat(cvs.style.width) || 80;
+                ctx.clearRect(0, 0, size, size);
+
+                const piece = state.trayPieces[i];
+                // اگر این قطعه در حال کشیده شدن یا انیمیشن بازگشت است، در سینی مخفی بماند
+                const isDraggingThis = state.dragging.active && state.dragging.slotIndex === i;
+                const isSnappingBackThis = state.snapBackAnim && state.snapBackAnim.slotIndex === i;
+                if (!piece || isDraggingThis || isSnappingBackThis) {
+                    continue;
+                }
+
+                const cell = state.trayCellSize;
+                const pieceW = piece.cols * cell;
+                const pieceH = piece.rows * cell;
+                const startX = (size - pieceW) / 2;
+                const startY = (size - pieceH) / 2;
+
+                for (let r = 0; r < piece.rows; r++) {
+                    for (let c = 0; c < piece.cols; c++) {
+                        if (piece.matrix[r][c] === 1) {
+                            drawStylizedBlock(
+                                ctx,
+                                startX + c * cell,
+                                startY + r * cell,
+                                cell,
+                                piece.color,
+                                1
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        // حلقه انیمیشن برای رسم قطعه در حال کشیدن، انیمیشن بازگشت و ذرات انفجاری
+        function renderOverlayLoop() {
+            fxCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+            // ۱. رسم قطعه شناور در حال کشیدن با انگشت/موس
+            if (state.dragging.active && state.dragging.piece) {
+                const { piece, pointerX, pointerY, offsetY } = state.dragging;
+                const size = state.cellSize * 0.96; // تقریباً هم‌اندازه خانه‌های جدول
+                const totalW = piece.cols * size;
+                const totalH = piece.rows * size;
+
+                // مرکز افقی قطعه زیر انگشت و مرکز عمودی آن بالاتر از انگشت (Offset)
+                const drawX = pointerX - totalW / 2;
+                const drawY = pointerY - offsetY - totalH / 2;
+
+                // سایه نرم زیر قطعه شناور برای حس سه‌بعدی
+                fxCtx.save();
+                fxCtx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+                fxCtx.shadowBlur = 18;
+                fxCtx.shadowOffsetY = 12;
+
+                for (let r = 0; r < piece.rows; r++) {
+                    for (let c = 0; c < piece.cols; c++) {
+                        if (piece.matrix[r][c] === 1) {
+                            drawStylizedBlock(
+                                fxCtx,
+                                drawX + c * size,
+                                drawY + r * size,
+                                size,
+                                piece.color,
+                                0.95
+                            );
+                        }
+                    }
+                }
+                fxCtx.restore();
+            }
+
+            // ۱.۵ انیمیشن بازگشت نرم قطعه به سینی در صورت رها کردن در محل نامعتبر
+            if (state.snapBackAnim) {
+                const anim = state.snapBackAnim;
+                const elapsed = performance.now() - anim.startTime;
+                const progress = Math.min(elapsed / anim.duration, 1);
+                // منحنی نرم Ease-Out Cubic
+                const ease = 1 - Math.pow(1 - progress, 3);
+
+                const curX = anim.startX + (anim.targetX - anim.startX) * ease;
+                const curY = anim.startY + (anim.targetY - anim.startY) * ease;
+                const curCellSize = anim.startCellSize + (anim.targetCellSize - anim.startCellSize) * ease;
+
+                const totalW = anim.piece.cols * curCellSize;
+                const totalH = anim.piece.rows * curCellSize;
+                const drawX = curX - totalW / 2;
+                const drawY = curY - totalH / 2;
+
+                for (let r = 0; r < anim.piece.rows; r++) {
+                    for (let c = 0; c < anim.piece.cols; c++) {
+                        if (anim.piece.matrix[r][c] === 1) {
+                            drawStylizedBlock(
+                                fxCtx,
+                                drawX + c * curCellSize,
+                                drawY + r * curCellSize,
+                                curCellSize,
+                                anim.piece.color,
+                                0.95
+                            );
+                        }
+                    }
+                }
+
+                if (progress >= 1) {
+                    state.snapBackAnim = null;
+                    renderTray();
+                }
+            }
+
+            // ۲. به‌روزرسانی و رسم ذرات رنگی (Particles)
+            for (let i = state.particles.length - 1; i >= 0; i--) {
+                const p = state.particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.18; // جاذبه ملایم
+                p.alpha -= p.decay;
+
+                if (p.alpha <= 0) {
+                    state.particles.splice(i, 1);
+                    continue;
+                }
+
+                fxCtx.save();
+                fxCtx.globalAlpha = p.alpha;
+                fxCtx.fillStyle = p.color;
+                fxCtx.beginPath();
+                fxCtx.roundRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size, 2);
+                fxCtx.fill();
+                fxCtx.restore();
+            }
+
+            requestAnimationFrame(renderOverlayLoop);
+        }
+
+        /**
+         * ========================================================
+         * مدیریت رویدادهای لمسی و موس (Drag & Drop هوشمند)
+         * ========================================================
+         */
+        function getPointerCoords(e) {
+            if (e.touches && e.touches.length > 0) {
+                return { x: e.touches[0].clientX, y: e.touches[0].clientY, isTouch: true };
+            }
+            if (e.changedTouches && e.changedTouches.length > 0) {
+                return { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY, isTouch: true };
+            }
+            return { x: e.clientX, y: e.clientY, isTouch: false };
+        }
+
+        function updateDragTarget() {
+            const { piece, pointerX, pointerY, offsetY } = state.dragging;
+            if (!piece) return;
+
+            const boardRect = gameCanvas.getBoundingClientRect();
+            const size = state.cellSize;
+            const totalW = piece.cols * size;
+            const totalH = piece.rows * size;
+
+            // مختصات گوشه بالا-چپ قطعه شناور
+            const pieceLeft = pointerX - totalW / 2;
+            const pieceTop = pointerY - offsetY - totalH / 2;
+
+            // تبدیل به نزدیک‌ترین سطر و ستون در جدول (Snap to Grid)
+            const col = Math.round((pieceLeft - boardRect.left) / size);
+            const row = Math.round((pieceTop - boardRect.top) / size);
+
+            const prevRow = state.dragging.hoverRow;
+            const prevCol = state.dragging.hoverCol;
+            const prevCanPlace = state.dragging.canPlace;
+
+            state.dragging.hoverRow = row;
+            state.dragging.hoverCol = col;
+            state.dragging.canPlace = canPlacePieceAt(piece, row, col);
+
+            // لرزش بسیار خفیف هنگام جابجایی قطعه روی خانه‌های مجاز جدول
+            if (state.dragging.canPlace && (row !== prevRow || col !== prevCol || !prevCanPlace)) {
+                Haptics.snap();
+            }
+
+            renderBoard();
+        }
+
+        function handleDragStart(slotIndex, e) {
+            if (state.isGameOver) return;
+            // اگر انیمیشن بازگشت قبلی در حال اجرا بود، سریع تکمیل شود
+            if (state.snapBackAnim) {
+                state.snapBackAnim = null;
+                renderTray();
+            }
+
+            const piece = state.trayPieces[slotIndex];
+            if (!piece) return;
+
+            e.preventDefault();
+            SoundFX.init();
+            SoundFX.pickup();
+            Haptics.pickup();
+
+            const coords = getPointerCoords(e);
+            // فاصله عمودی استاندارد (حدود 80 پیکسل بالاتر از انگشت در موبایل) تا دید جدول کاملاً باز بماند
+            const verticalOffset = coords.isTouch ? Math.max(82, state.cellSize * 2.05) : 25;
+
+            state.dragging = {
+                active: true,
+                slotIndex,
+                piece,
+                pointerX: coords.x,
+                pointerY: coords.y,
+                offsetY: verticalOffset,
+                hoverRow: -1,
+                hoverCol: -1,
+                canPlace: false
+            };
+
+            renderTray();
+            updateDragTarget();
+        }
+
+        function handleDragMove(e) {
+            if (!state.dragging.active) return;
+            e.preventDefault();
+            const coords = getPointerCoords(e);
+            state.dragging.pointerX = coords.x;
+            state.dragging.pointerY = coords.y;
+            updateDragTarget();
+        }
+
+        function handleDragEnd(e) {
+            if (!state.dragging.active) return;
+            e.preventDefault();
+
+            const { slotIndex, piece, hoverRow, hoverCol, canPlace, pointerX, pointerY, offsetY } = state.dragging;
+            state.dragging.active = false;
+
+            if (canPlace && piece) {
+                // قرار دادن قطعه در جدول
+                placePieceOnBoard(piece, hoverRow, hoverCol);
+                state.trayPieces[slotIndex] = null;
+
+                // اگر هر ۳ قطعه استفاده شدند، ۳ قطعه جدید تولید کن
+                if (state.trayPieces.every(p => p === null)) {
+                    refillTray();
+                }
+
+                renderTray();
+                renderBoard();
+                evaluateBoardState();
+            } else {
+                // بازگشت نرم و انیمیشنی قطعه به جای خود در سینی در صورت رها کردن در جای نامعتبر
+                SoundFX.invalid();
+                Haptics.invalid();
+
+                const slotEl = document.getElementById(`slot-${slotIndex}`);
+                const slotRect = slotEl.getBoundingClientRect();
+
+                state.snapBackAnim = {
+                    slotIndex,
+                    piece,
+                    startX: pointerX,
+                    startY: pointerY - offsetY,
+                    targetX: slotRect.left + slotRect.width / 2,
+                    targetY: slotRect.top + slotRect.height / 2,
+                    startCellSize: state.cellSize * 0.96,
+                    targetCellSize: state.trayCellSize,
+                    startTime: performance.now(),
+                    duration: 210
+                };
+
+                renderTray();
+                renderBoard();
+            }
+        }
+
+        // اتصال رویدادهای لمسی و موس به اسلات‌های سینی و کل صفحه
+        for (let i = 0; i < 3; i++) {
+            const slotEl = document.getElementById(`slot-${i}`);
+            slotEl.addEventListener('touchstart', (e) => handleDragStart(i, e), { passive: false });
+            slotEl.addEventListener('mousedown', (e) => handleDragStart(i, e));
+        }
+
+        window.addEventListener('touchmove', handleDragMove, { passive: false });
+        window.addEventListener('mousemove', handleDragMove);
+        window.addEventListener('touchend', handleDragEnd, { passive: false });
+        window.addEventListener('touchcancel', handleDragEnd);
+        window.addEventListener('mouseup', handleDragEnd);
+        window.addEventListener('resize', resizeLayout);
+
+        /**
+         * ========================================================
+         * شروع اولیه برنامه
+         * ========================================================
+         */
+        window.onload = function () {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    state.highScore = parseInt(saved, 10) || 0;
+                    document.getElementById('highScoreDisplay').textContent = state.highScore.toLocaleString('fa-IR');
+                }
+            } catch (e) {}
+
+            state.grid = createEmptyGrid();
+            resizeLayout();
+            refillTray();
+            evaluateBoardState();
+            renderBoard();
+            requestAnimationFrame(renderOverlayLoop);
+        };
+    </script>
+</body>
+</html>
